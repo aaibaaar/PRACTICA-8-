@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mini Juego de Salto</title>
+<style>
+:root{
+  color-scheme: dark;
+  --bg1:#0f0c29; --bg2:#302b63; --bg3:#24243e;
+  --accent:#e94560; --cyan:#00f2fe; --text:#ffffff; --muted:#b9b6d6;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*,*::before,*::after{box-sizing:inherit}
+body{
+  margin:0; min-height:100vh; padding:16px;
+  background:linear-gradient(135deg,var(--bg1),var(--bg2),var(--bg3));
+  font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif; color:var(--text);
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px;
+  -webkit-user-select:none; user-select:none;
+}
+h1{margin:0; font-size:clamp(1.6rem,5vw,2.2rem); text-shadow:0 0 12px rgba(255,255,255,.3)}
+.bar{display:flex; flex-wrap:wrap; gap:10px 18px; align-items:center; justify-content:center;
+  background:rgba(255,255,255,.06); padding:8px 16px; border-radius:10px}
+label{font-size:14px; font-weight:700}
+select{padding:6px 12px; font-size:14px; border-radius:6px; border:1px solid rgba(255,255,255,.3);
+  background:#1a1a2e; color:var(--text); cursor:pointer}
+#stage{width:100%; max-width:760px; border:4px solid var(--accent); border-radius:12px; overflow:hidden;
+  box-shadow:0 10px 30px rgba(0,0,0,.5); line-height:0; touch-action:manipulation}
+canvas{width:100%; height:auto; display:block; cursor:pointer}
+#scoreboard{font-size:20px; font-weight:700; letter-spacing:1px; display:flex; flex-wrap:wrap; justify-content:center; gap:6px 24px}
+#coinsv{color:#ffd34d}
+#scoreboard span span{font-variant-numeric:tabular-nums}
+#best{color:var(--muted)}
+.btn{background:#4CAF50; color:#fff; border:none; padding:14px 40px; font-size:18px; font-weight:700;
+  border-radius:8px; cursor:pointer; box-shadow:0 4px 15px rgba(76,175,80,.4); transition:transform .15s, background-color .15s}
+.btn:hover{background:#45a049; transform:translateY(-2px)}
+.btn:active{transform:translateY(1px)}
+.hint{margin:0; font-size:13px; color:var(--muted); text-align:center; max-width:46ch}
+:focus-visible{outline:3px solid var(--cyan); outline-offset:2px}
+.row{display:flex; gap:12px; flex-wrap:wrap; justify-content:center}
+.btn.alt{background:#7b5cff; box-shadow:0 4px 15px rgba(123,92,255,.4)}
+.btn.alt:hover{background:#6b4de6}
+#shop{position:fixed; inset:0; z-index:10; background:rgba(8,6,24,.78); display:flex; align-items:center; justify-content:center; padding:16px}
+#shop[hidden]{display:none}
+.panel{width:100%; max-width:640px; max-height:calc(100vh - 32px); overflow:auto; background:#1a1736; border:2px solid var(--accent); border-radius:14px; padding:18px; display:flex; flex-direction:column; gap:14px}
+.head{display:flex; align-items:center; gap:12px; flex-wrap:wrap}
+.head h2{margin:0; font-size:1.4rem; flex:1}
+.wallet{font-weight:700; color:#ffd34d}
+.tabs{display:flex; gap:8px; flex-wrap:wrap}
+.tabs button,.x{font:inherit; font-weight:700; color:var(--text); background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.2); border-radius:8px; padding:8px 14px; cursor:pointer}
+.tabs button[aria-selected="true"]{background:var(--accent); border-color:var(--accent)}
+.grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:12px}
+.card{background:rgba(255,255,255,.05); border:2px solid transparent; border-radius:10px; padding:12px; display:flex; flex-direction:column; align-items:center; gap:8px}
+.card.on{border-color:var(--cyan)}
+.sw{width:56px; height:56px; border-radius:8px; border:1px solid rgba(255,255,255,.25)}
+.card b{font-size:15px}
+.card button{width:100%; font:inherit; font-size:13px; font-weight:700; color:#fff; background:#4CAF50; border:none; border-radius:6px; padding:8px; cursor:pointer}
+.card button:disabled{background:#444; color:#aaa; cursor:default}
+</style>
+</head>
+<body>
+<h1>Mini Juego de Salto</h1>
+
+<div class="bar">
+  <label for="difficulty">Dificultad:</label>
+  <select id="difficulty">
+    <option value="320">Fácil</option>
+    <option value="420" selected>Normal</option>
+    <option value="540">Difícil</option>
+  </select>
+</div>
+
+<div id="stage"><canvas id="c" aria-label="Zona de juego"></canvas></div>
+
+<div id="scoreboard">
+  <span>Puntuación: <span id="score">0</span></span>
+  <span id="best">Récord: <span id="bestv">0</span></span>
+  <span>Monedas: <span id="coinsv">0</span></span>
+</div>
+
+<div class="row"><button class="btn" id="jumpBtn">Saltar</button><button class="btn alt" id="shopBtn">Tienda</button></div>
+<p class="hint">Pulsa espacio o la flecha arriba, o toca la pantalla. Mantén pulsado para saltar más alto. Recoge las monedas doradas y gástalas en la tienda.</p>
+
+<div id="shop" hidden role="dialog" aria-modal="true" aria-labelledby="shopTitle">
+  <div class="panel">
+    <div class="head">
+      <h2 id="shopTitle">Tienda</h2>
+      <span class="wallet">Tienes <span id="shopCoins">0</span> monedas</span>
+      <button class="x" id="shopClose">Cerrar</button>
+    </div>
+    <div class="tabs">
+      <button data-tab="skins">Skins</button>
+      <button data-tab="trails">Estelas</button>
+      <button data-tab="themes">Fondos</button>
+    </div>
+    <div class="grid" id="grid"></div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const W = 700, H = 260, GROUND = H - 28;
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  const scoreEl = document.getElementById('score');
+  const bestEl = document.getElementById('bestv');
+  const diffEl = document.getElementById('difficulty');
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function fit() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = W * dpr; canvas.height = H * dpr;
+    canvas.style.aspectRatio = W + ' / ' + H;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  fit();
+  addEventListener('resize', fit);
+
+  let best = 0;
+  try { best = parseInt(localStorage.getItem('salto-record') || '0', 10) || 0; } catch (e) {}
+  bestEl.textContent = best;
+
+  const GRAVITY = 2300, JUMP_V = -800;
+  const rand = (a, b) => a + Math.random() * (b - a);
+
+  const CATALOG = {
+    skins: [
+      { id: 'cian', name: 'Cian', price: 0, c1: '#00f2fe', c2: '#4facfe', r: 7 },
+      { id: 'fuego', name: 'Bola de fuego', price: 30, c1: '#ff9a3c', c2: '#ff416c', r: 18 },
+      { id: 'lima', name: 'Lima', price: 50, c1: '#b8ff4f', c2: '#16c784', r: 3 },
+      { id: 'violeta', name: 'Violeta', price: 80, c1: '#c58bff', c2: '#6a4cff', r: 12 },
+      { id: 'oro', name: 'Oro', price: 150, c1: '#fff3a0', c2: '#ffb300', r: 7 },
+      { id: 'fantasma', name: 'Fantasma', price: 200, c1: '#ffffff', c2: '#9fb4ff', r: 18 }
+    ],
+    trails: [
+      { id: 'nada', name: 'Sin estela', price: 0, bg: '#2a2745' },
+      { id: 'estela', name: 'Estela', price: 40, bg: 'linear-gradient(90deg,#00f2fe,transparent)' },
+      { id: 'chispas', name: 'Chispas', price: 80, bg: 'radial-gradient(circle,#ffd34d,#7a5a00)' },
+      { id: 'arcoiris', name: 'Arcoíris', price: 160, bg: 'linear-gradient(90deg,#ff4b4b,#ffd34d,#4bff7a,#4bb5ff,#b04bff)' }
+    ],
+    themes: [
+      { id: 'noche', name: 'Noche', price: 0, top: '#16213e', bot: '#0f3460', ground: '#e94560', sky: 'rgba(8,12,38,.55)', star: '#ffffff' },
+      { id: 'atardecer', name: 'Atardecer', price: 60, top: '#2b1055', bot: '#d8506f', ground: '#ffb347', sky: 'rgba(43,16,85,.6)', star: '#ffe9d6' },
+      { id: 'bosque', name: 'Bosque', price: 90, top: '#0b2b26', bot: '#1f6f5c', ground: '#9be564', sky: 'rgba(5,30,24,.6)', star: '#d9ffe9' },
+      { id: 'neon', name: 'Neón', price: 140, top: '#000000', bot: '#1a0033', ground: '#00ff9c', sky: 'rgba(80,0,120,.45)', star: '#ff6ad5' }
+    ]
+  };
+  let save = { coins: 0, owned: ['cian', 'nada', 'noche'], eq: { skins: 'cian', trails: 'nada', themes: 'noche' } };
+  try { const o = JSON.parse(localStorage.getItem('salto-tienda') || 'null'); if (o && o.eq && o.owned) save = Object.assign(save, o); } catch (e) {}
+  const persist = () => { try { localStorage.setItem('salto-tienda', JSON.stringify(save)); } catch (e) {} };
+  const eq = k => CATALOG[k].find(i => i.id === save.eq[k]) || CATALOG[k][0];
+  const coinsEl = document.getElementById('coinsv');
+  const showCoins = () => { coinsEl.textContent = save.coins; };
+  showCoins();
+
+  // Estrellas y siluetas con parallax
+  const stars = Array.from({ length: 45 }, () => ({ x: rand(0, W), y: rand(8, GROUND - 90), r: rand(.6, 1.8), s: rand(.03, .12) }));
+  let skyline = []; { let x = 0; while (x < W + 120) { const w = rand(34, 70); skyline.push({ x, w, h: rand(30, 80) }); x += w + rand(6, 22); } }
+
+  const player = { x: 70, y: GROUND - 36, w: 36, h: 36, vy: 0, onGround: true };
+  let state = 'ready', obstacles = [], particles = [], pickups = [], runCoins = 0, shopOpen = false;
+  let baseSpeed = 420, speed = 420, time = 0, dist = 0, score = 0, shownScore = -1;
+  let groundX = 0, skyX = 0, spawnIn = 0, jumpBuffer = 0, shake = 0, overAt = 0, last = 0;
+
+  function reset() {
+    baseSpeed = parseInt(diffEl.value, 10);
+    speed = baseSpeed; time = 0; dist = 0; score = 0; obstacles = []; particles = []; pickups = []; runCoins = 0;
+    player.y = GROUND - player.h; player.vy = 0; player.onGround = true;
+    spawnIn = 500; jumpBuffer = 0; shake = 0;
+  }
+
+  function burst(x, y, n, color, power) {
+    for (let i = 0; i < n; i++) {
+      particles.push({ x, y, vx: rand(-power, power), vy: rand(-power, 0), life: rand(.3, .7), max: .7, color });
+    }
+  }
+
+  function press() {
+    if (state === 'ready') { reset(); state = 'playing'; }
+    else if (state === 'over') { if (performance.now() - overAt > 450) { reset(); state = 'playing'; } return; }
+    if (player.onGround) doJump(); else jumpBuffer = .12;
+  }
+  function doJump() {
+    player.vy = JUMP_V; player.onGround = false; jumpBuffer = 0;
+    burst(player.x + 18, GROUND, 6, 'rgba(255,255,255,.6)', 90);
+  }
+  function release() { if (state === 'playing' && player.vy < -320) player.vy *= .5; }
+
+  function spawn() {
+    const kinds = [
+      { w: 22, h: 42 }, { w: 26, h: 62 }, { w: 54, h: 34 }, { w: 22, h: 40, double: true }
+    ];
+    const k = kinds[Math.floor(Math.random() * kinds.length)];
+    const w = k.double ? 22 * 2 + 10 : k.w;
+    obstacles.push({ x: W + 20, w, h: k.h, double: !!k.double });
+    spawnIn = w + speed * rand(.85, 1.5) + 60;
+    const cx = W + 20 + w / 2;
+    if (Math.random() < .7) for (let i = -1; i <= 1; i++) pickups.push({ x: cx + i * 30, y: GROUND - k.h - 42 - (i === 0 ? 8 : 0) });
+    if (Math.random() < .5) pickups.push({ x: W + 20 + spawnIn / 2, y: GROUND - 22 });
+  }
+
+  function die() {
+    state = 'over'; overAt = performance.now();
+    shake = reduceMotion ? 0 : .35;
+    burst(player.x + 18, player.y + 18, 28, eq('skins').c1, 320);
+    if (score > best) {
+      best = score; bestEl.textContent = best;
+      try { localStorage.setItem('salto-record', String(best)); } catch (e) {}
+    }
+  }
+
+  function update(dt) {
+    if (shopOpen) return;
+    skyX += dt * speed * .15; groundX += dt * speed;
+    particles.forEach(p => { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 700 * dt; });
+    particles = particles.filter(p => p.life > 0);
+    if (shake > 0) shake -= dt;
+    if (state !== 'playing') return;
+
+    time += dt;
+    speed = baseSpeed + Math.min(time * 7, 260);
+    dist += speed * dt;
+    score = Math.floor(dist / 25);
+
+    // Física
+    player.vy += GRAVITY * dt;
+    player.y += player.vy * dt;
+    if (player.y >= GROUND - player.h) {
+      if (!player.onGround) burst(player.x + 18, GROUND, 5, 'rgba(255,255,255,.5)', 80);
+      player.y = GROUND - player.h; player.vy = 0; player.onGround = true;
+      if (jumpBuffer > 0) doJump();
+    }
+    if (jumpBuffer > 0) jumpBuffer -= dt;
+
+    // Obstáculos
+    spawnIn -= speed * dt;
+    if (spawnIn <= 0) spawn();
+    obstacles.forEach(o => o.x -= speed * dt);
+    obstacles = obstacles.filter(o => o.x + o.w > -10);
+
+    pickups.forEach(c => c.x -= speed * dt);
+    pickups = pickups.filter(c => c.x > -20);
+    for (let i = pickups.length - 1; i >= 0; i--) {
+      const c = pickups[i], dx = c.x - (player.x + 18), dy = c.y - (player.y + 18);
+      if (dx * dx + dy * dy < 700) { pickups.splice(i, 1); save.coins++; runCoins++; persist(); showCoins(); burst(c.x, c.y, 6, '#ffd34d', 120); }
+    }
+    const tr = save.eq.trails;
+    if (tr !== 'nada') particles.push({ x: player.x + 2, y: player.y + rand(6, 30), vx: -90, vy: rand(-25, 25), life: .45, max: .45,
+      color: tr === 'chispas' ? '#ffd34d' : tr === 'arcoiris' ? 'hsl(' + (time * 400 % 360) + ',100%,60%)' : eq('skins').c1 });
+
+    // Colisión con margen de tolerancia
+    const px = player.x + 5, py = player.y + 5, pw = player.w - 10, ph = player.h - 8;
+    for (const o of obstacles) {
+      if (px < o.x + o.w && px + pw > o.x && py < GROUND && py + ph > GROUND - o.h) { die(); break; }
+    }
+  }
+
+  function rr(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h); }
+
+  function draw() {
+    ctx.save();
+    if (shake > 0) ctx.translate(rand(-5, 5) * (shake / .35), rand(-5, 5) * (shake / .35));
+    const th = eq('themes'), sk = eq('skins');
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, th.top); bg.addColorStop(1, th.bot);
+    ctx.fillStyle = bg; ctx.fillRect(-10, -10, W + 20, H + 20);
+
+    ctx.fillStyle = th.star;
+    stars.forEach(s => {
+      const x = ((s.x - skyX * s.s * 10) % W + W) % W;
+      ctx.globalAlpha = .35 + s.r / 4; ctx.beginPath(); ctx.arc(x, s.y, s.r, 0, 7); ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+
+    ctx.fillStyle = th.sky;
+    const span = W + 140;
+    skyline.forEach(b => {
+      const x = ((b.x - skyX * 2) % span + span) % span - 70;
+      ctx.fillRect(x, GROUND - b.h, b.w, b.h);
+    });
+
+    // Suelo
+    ctx.fillStyle = th.ground; ctx.shadowColor = th.ground; ctx.shadowBlur = 10;
+    ctx.fillRect(0, GROUND, W, 4); ctx.shadowBlur = 0;
+    ctx.globalAlpha = .25; ctx.fillStyle = th.ground;
+    for (let x = -((groundX) % 60); x < W; x += 60) ctx.fillRect(x, GROUND + 14, 26, 3);
+    ctx.globalAlpha = 1;
+
+    pickups.forEach(c => {
+      const w = Math.abs(Math.cos(performance.now() / 220 + c.x / 40)) * 7 + 2;
+      ctx.fillStyle = '#ffd34d'; ctx.shadowColor = 'rgba(255,211,77,.8)'; ctx.shadowBlur = 8;
+      ctx.beginPath(); ctx.ellipse(c.x, c.y, w, 9, 0, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
+    });
+
+    // Obstáculos
+    obstacles.forEach(o => {
+      const g = ctx.createLinearGradient(o.x, GROUND - o.h, o.x + o.w, GROUND);
+      g.addColorStop(0, '#ff416c'); g.addColorStop(1, '#ff4b2b');
+      ctx.fillStyle = g; ctx.shadowColor = 'rgba(255,65,108,.7)'; ctx.shadowBlur = 10;
+      if (o.double) { rr(o.x, GROUND - o.h, 22, o.h, 6); ctx.fill(); rr(o.x + 32, GROUND - o.h, 22, o.h, 6); ctx.fill(); }
+      else { rr(o.x, GROUND - o.h, o.w, o.h, 6); ctx.fill(); }
+      ctx.shadowBlur = 0;
+    });
+
+    // Jugador (se inclina al saltar)
+    if (state !== 'over') {
+      ctx.save();
+      ctx.translate(player.x + 18, player.y + 18);
+      ctx.rotate(player.onGround ? 0 : Math.max(-.5, Math.min(.6, player.vy / 1600)));
+      const squash = player.onGround ? 1 + Math.sin(time * 18) * .02 : 1;
+      ctx.scale(1 / squash, squash);
+      const pg = ctx.createLinearGradient(-18, -18, 18, 18);
+      pg.addColorStop(0, sk.c1); pg.addColorStop(1, sk.c2);
+      ctx.fillStyle = pg; ctx.shadowColor = sk.c1; ctx.shadowBlur = 12;
+      rr(-18, -18, 36, 36, sk.r); ctx.fill(); ctx.shadowBlur = 0;
+      ctx.fillStyle = '#0f0c29'; ctx.fillRect(4, -8, 6, 9);
+      ctx.restore();
+    }
+
+    particles.forEach(p => { ctx.globalAlpha = Math.max(0, p.life / p.max); ctx.fillStyle = p.color; ctx.fillRect(p.x, p.y, 4, 4); });
+    ctx.globalAlpha = 1;
+
+    // Mensajes
+    ctx.textAlign = 'center'; ctx.fillStyle = '#fff';
+    if (state === 'ready') {
+      ctx.font = '700 26px "Segoe UI",Tahoma,sans-serif'; ctx.fillText('Pulsa espacio o toca para empezar', W / 2, 100);
+    } else if (state === 'over') {
+      ctx.fillStyle = 'rgba(15,12,41,.6)'; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#fff';
+      ctx.font = '700 36px "Segoe UI",Tahoma,sans-serif'; ctx.fillText('¡Game Over!', W / 2, 90);
+      ctx.font = '600 20px "Segoe UI",Tahoma,sans-serif'; ctx.fillText('Puntuación final: ' + score, W / 2, 120);
+      ctx.fillStyle = '#ffd34d'; ctx.fillText('Monedas recogidas: ' + runCoins, W / 2, 148);
+      ctx.fillStyle = '#b9b6d6'; ctx.font = '16px "Segoe UI",Tahoma,sans-serif';
+      ctx.fillText('Pulsa espacio o toca para reintentar', W / 2, 182);
+    }
+    ctx.restore();
+  }
+
+  function frame(t) {
+    const dt = Math.min((t - last) / 1000 || 0, .033);
+    last = t;
+    update(dt); draw();
+    if (score !== shownScore) { shownScore = score; scoreEl.textContent = score; }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(t => { last = t; frame(t); });
+  document.addEventListener('visibilitychange', () => { last = performance.now(); });
+
+  // Tienda
+  const shopEl = document.getElementById('shop'), gridEl = document.getElementById('grid');
+  let tab = 'skins';
+  function swatch(it) {
+    if (tab === 'skins') return 'linear-gradient(135deg,' + it.c1 + ',' + it.c2 + ')';
+    if (tab === 'themes') return 'linear-gradient(' + it.top + ',' + it.bot + ')';
+    return it.bg;
+  }
+  function renderShop() {
+    document.getElementById('shopCoins').textContent = save.coins;
+    shopEl.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === tab));
+    gridEl.innerHTML = CATALOG[tab].map(it => {
+      const owned = save.owned.includes(it.id), on = save.eq[tab] === it.id;
+      const label = on ? 'Equipado' : owned ? 'Equipar' : 'Comprar por ' + it.price;
+      const dis = on || (!owned && save.coins < it.price) ? ' disabled' : '';
+      const rad = tab === 'skins' ? ';border-radius:' + (it.r > 10 ? '50%' : it.r + 'px') : '';
+      return '<div class="card' + (on ? ' on' : '') + '"><div class="sw" style="background:' + swatch(it) + rad + '"></div><b>' + it.name + '</b><button data-id="' + it.id + '"' + dis + '>' + label + '</button></div>';
+    }).join('');
+  }
+  function openShop() { shopOpen = true; shopEl.hidden = false; renderShop(); document.getElementById('shopClose').focus(); }
+  function closeShop() { shopOpen = false; shopEl.hidden = true; last = performance.now(); if (document.activeElement) document.activeElement.blur(); }
+  gridEl.addEventListener('click', e => {
+    const b = e.target.closest('button[data-id]'); if (!b) return;
+    const it = CATALOG[tab].find(i => i.id === b.dataset.id);
+    if (!save.owned.includes(it.id)) { if (save.coins < it.price) return; save.coins -= it.price; save.owned.push(it.id); }
+    save.eq[tab] = it.id; persist(); showCoins(); renderShop();
+  });
+  shopEl.addEventListener('click', e => {
+    const t = e.target.closest('[data-tab]');
+    if (t) { tab = t.dataset.tab; renderShop(); }
+    if (e.target === shopEl) closeShop();
+  });
+  document.getElementById('shopClose').addEventListener('click', closeShop);
+  const shopBtn = document.getElementById('shopBtn');
+  shopBtn.addEventListener('click', openShop);
+  shopBtn.addEventListener('keydown', e => { if (e.code === 'Space' || e.code === 'Enter') e.stopPropagation(); });
+
+  // Controles
+  addEventListener('keydown', e => {
+    if (shopOpen) { if (e.code === 'Escape') closeShop(); return; }
+    if (e.target === diffEl) return;
+    if (['Space', 'ArrowUp', 'KeyW', 'Enter'].includes(e.code)) { e.preventDefault(); if (!e.repeat) press(); }
+  });
+  addEventListener('keyup', e => { if (['Space', 'ArrowUp', 'KeyW'].includes(e.code)) release(); });
+  canvas.addEventListener('pointerdown', e => { e.preventDefault(); press(); });
+  addEventListener('pointerup', release);
+  const btn = document.getElementById('jumpBtn');
+  btn.addEventListener('pointerdown', e => { e.preventDefault(); press(); });
+  btn.addEventListener('keydown', e => { if (e.code === 'Space' || e.code === 'Enter') e.stopPropagation(); });
+  btn.addEventListener('click', e => { if (e.detail === 0) press(); });
+  diffEl.addEventListener('change', () => { diffEl.blur(); if (state !== 'playing') baseSpeed = parseInt(diffEl.value, 10); else { reset(); state = 'ready'; } });
+})();
+</script>
+</body>
+</html>
